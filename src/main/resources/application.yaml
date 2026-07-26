@@ -1,0 +1,25 @@
+spring:
+  application:
+    name: expense-tracker
+  datasource:
+    url: jdbc:postgresql://localhost:5433/expense_tracker
+    username: postgres
+    password: system
+  jpa:
+    hibernate:
+      ddl-auto: update
+    show-sql: true
+    properties:
+      hibernate:
+        format_sql: true
+server:
+  port: 8080
+
+jwt:
+  secret: 6gQeKfM9xP2rV8yN1sL4aD7hJ5wZ3bCxT6mR9uY2iO8pQ1nE4kV7fG0dH3sA5jL8
+  expiration: 3600000
+
+logging:
+  level:
+    root: INFO
+    com.household.expense_tracker: DEBUG
