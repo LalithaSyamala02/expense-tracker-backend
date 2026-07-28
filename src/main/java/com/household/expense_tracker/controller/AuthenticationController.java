@@ -5,6 +5,7 @@ import com.household.expense_tracker.dto.response.AuthenticationResponse;
 import com.household.expense_tracker.security.jwt.JwtService;
 import com.household.expense_tracker.service.impl.AuthenticationService;
 import io.jsonwebtoken.Jwt;
+import io.swagger.v3.oas.annotations.Operation;
 import jakarta.validation.Valid;
 import org.springframework.security.authentication.AuthenticationManager;
 import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
@@ -30,12 +31,14 @@ public class AuthenticationController {
         this.authService = authService;
     }
 
+    @Operation(summary = "Authenticate a user and generate jwt token")
     @PostMapping("/login")
     public AuthenticationResponse login(@Valid @RequestBody AuthenticationRequest authRequest){
         logger.info("Inside login controller");
         return authService.login(authRequest);
     }
 
+    @Operation(summary = "Register a new user")
     @PostMapping("/register")
     public AuthenticationResponse register(@Valid @RequestBody AuthenticationRequest authRequest){
         logger.info("Inside register controller");
