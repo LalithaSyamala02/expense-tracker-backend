@@ -12,6 +12,30 @@ spring:
     properties:
       hibernate:
         format_sql: true
+  kafka:
+    bootstrap-servers: localhost:9092
+    producer:
+      key-deserializer: org.apache.kafka.common.serialization.StringDeserializer
+      value-deserializer: org.apache.kafka.common.serialization.StringDeserializer
+    consumer:
+      group-id: expense-tracker-group
+      auto-offset-reset: earliest
+      key-deserializer: org.apache.kafka.common.serialization.StringDeserializer
+      value-deserializer: org.apache.kafka.common.serialization.StringDeserializer
+      properties:
+        spring.json.value.default.type: com.household.expense_tracker.event.ExpenseCreatedEvent
+        spring.json.trusted.packages: com.household.expense_tracker.event
+  mail:
+    host: smtp.gmail.com
+    port: 587
+    username: 0108shyamala@gmail.com
+    password: mlow jfoq hmau ktib
+    properties:
+      mail:
+        smtp:
+          auth: true
+          starttls:
+            enable: true
 server:
   port: 8080
 

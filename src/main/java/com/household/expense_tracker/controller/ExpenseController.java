@@ -64,9 +64,8 @@ public class ExpenseController {
     }
 
     @DeleteMapping("/{id}")
-    public ResponseEntity<Void> deleteExpense(@PathVariable Long id){
+    public ExpenseResponse deleteExpense(@PathVariable Long id){
         logger.info("Inside deleteExpense service: "+id);
-        expenseService.deleteExpense(id);
-        return ResponseEntity.noContent().build();
+        return expenseService.deleteExpense(id);
     }
 }

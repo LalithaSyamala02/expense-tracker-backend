@@ -18,5 +18,5 @@ public interface ExpenseService {
                                          BigDecimal minAmount, BigDecimal maxAmount);
     ExpenseResponse getExpenseById(Long id);
     ExpenseResponse updateExpense(Long id, ExpenseRequest request);
-    void deleteExpense(Long id);
+    ExpenseResponse deleteExpense(Long id);
 }

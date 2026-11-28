@@ -5,11 +5,11 @@ import com.household.expense_tracker.dto.response.ExpenseResponse;
 import com.household.expense_tracker.entity.Expense;
 import com.household.expense_tracker.entity.ExpenseCategory;
 import com.household.expense_tracker.entity.User;
+import com.household.expense_tracker.event.ExpenseEvent;
 import com.household.expense_tracker.exception.ResourceNotFoundException;
 import com.household.expense_tracker.mapper.ExpenseMapper;
 import com.household.expense_tracker.repository.ExpenseRepository;
 import com.household.expense_tracker.repository.ExpenseSpecification;
-import jakarta.persistence.Access;
 
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.PageRequest;
@@ -26,8 +26,9 @@ import org.springframework.stereotype.Service;
 import java.math.BigDecimal;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
-import java.util.ArrayList;
-import java.util.List;
+import java.util.UUID;
+
+import org.springframework.transaction.annotation.Transactional;
 
 import static com.household.expense_tracker.repository.ExpenseSpecification.hasDateAfter;
 import static com.household.expense_tracker.repository.ExpenseSpecification.hasDateBefore;
@@ -36,11 +37,16 @@ import static com.household.expense_tracker.repository.ExpenseSpecification.hasD
 public class ExpenseServiceImpl implements ExpenseService {
 
     private final ExpenseRepository expenseRepository;
+    private final ExpenseEventProducer expenseEventProducer;
+    private final OutboxService outboxService;
 
-    public ExpenseServiceImpl(ExpenseRepository expenseRepository) {
+    public ExpenseServiceImpl(ExpenseRepository expenseRepository, ExpenseEventProducer expenseEventProducer, OutboxService outboxService) {
         this.expenseRepository = expenseRepository;
+        this.expenseEventProducer = expenseEventProducer;
+        this.outboxService = outboxService;
     }
 
+    @Transactional
     public ExpenseResponse createExpense(ExpenseRequest request){
         Authentication authentication = SecurityContextHolder.getContext().getAuthentication();
         User user = (User) authentication.getPrincipal();
@@ -53,7 +59,27 @@ public class ExpenseServiceImpl implements ExpenseService {
         expense.setExpenseDate(request.getExpenseDate());
 
         expense.setUser(user);
-        expenseRepository.save(expense);
+        Expense savedExpense = expenseRepository.save(expense);
+
+        // Create the Kafka event
+        ExpenseEvent event = new ExpenseEvent(
+                UUID.randomUUID(),
+                savedExpense.getId(),
+                user.getId(),
+                savedExpense.getAmount(),
+                savedExpense.getExpenseCategory().toString(),
+                LocalDateTime.now(),
+                "ExpenseCreatedEvent",
+                null,
+                null,
+                null,
+                savedExpense.getExpenseDate(),
+                null,
+                savedExpense.getDescription()
+        );
+
+        // save in outbox table to publish using userId as the Kafka message key later
+        outboxService.saveEvent(event);
 
         return ExpenseMapper.toResponse(expense);
     }
@@ -135,6 +161,7 @@ public class ExpenseServiceImpl implements ExpenseService {
     }
 
     @Override
+    @Transactional
     public ExpenseResponse updateExpense(Long id, ExpenseRequest request) {
 
         Authentication authentication = SecurityContextHolder.getContext().getAuthentication();
@@ -147,17 +174,44 @@ public class ExpenseServiceImpl implements ExpenseService {
             throw new AccessDeniedException("Access Denied");
         }
 
+        //save old values before updation in db
+        BigDecimal oldAmount = expense.getAmount();
+        String oldCategory = expense.getExpenseCategory().toString();
+        LocalDate oldDate = expense.getExpenseDate();
+        String oldDescription = expense.getDescription();
+
         expense.setAmount(request.getAmount());
         expense.setExpenseDate(request.getExpenseDate());
         expense.setDescription(request.getDescription());
         expense.setExpenseCategory(request.getCategory());
 
-        expenseRepository.save(expense);
+        Expense updatedExpense = expenseRepository.save(expense);
+        // Create the Kafka event
+        ExpenseEvent event = new ExpenseEvent(
+                UUID.randomUUID(),
+                updatedExpense.getId(),
+                user.getId(),
+                updatedExpense.getAmount(),
+                updatedExpense.getExpenseCategory().toString(),
+                LocalDateTime.now(),
+                "ExpenseUpdatedEvent",
+                oldAmount,
+                oldCategory,
+                oldDate,
+                updatedExpense.getExpenseDate(),
+                oldDescription,
+                expense.getDescription()
+        );
+
+        // save in outbox table to publish using userId as the Kafka message key later
+        outboxService.saveEvent(event);
+
         return ExpenseMapper.toResponse(expense);
     }
 
     @Override
-    public void deleteExpense(Long id) {
+    @Transactional
+    public ExpenseResponse deleteExpense(Long id) {
         Authentication authentication = SecurityContextHolder.getContext().getAuthentication();
         User user = (User) authentication.getPrincipal();
 
@@ -166,7 +220,35 @@ public class ExpenseServiceImpl implements ExpenseService {
         if(!expense.getUser().getId().equals(user.getId())){
             throw new AccessDeniedException("Access Denied");
         }
-        expenseRepository.deleteById(id);
+
+        // Capture old details before deletion
+        BigDecimal oldAmount = expense.getAmount();
+        String oldCategory = expense.getExpenseCategory().toString();
+        LocalDate oldDate = expense.getExpenseDate();
+        String oldDescription = expense.getDescription();
+
+        // Delete expense
+        expenseRepository.delete(expense);
+
+        // Create delete event
+        ExpenseEvent event = new ExpenseEvent(
+                UUID.randomUUID(),
+                expense.getId(),
+                user.getId(),
+                null,                       // amount
+                null,                       // category
+                LocalDateTime.now(),        // occurredAt
+                "ExpenseDeletedEvent",          // eventType
+                oldAmount,                  // oldAmount
+                oldCategory,                // oldCategory
+                oldDate,                    // oldDate
+                null,                       // expenseDate
+                oldDescription,             // oldDescription
+                null                        // description
+        );
+
+        outboxService.saveEvent(event);
+        return ExpenseMapper.toResponse(expense);
     }
 
 
